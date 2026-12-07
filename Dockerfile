@@ -1,4 +1,4 @@
-FROM python:3.13-slim
+FROM python:3.14-slim
 #Install Deno for yt-dlp
 COPY --from=denoland/deno:bin-2.5.6 /deno /usr/local/bin/deno
 # Install system dependencies including ffmpeg, PostgreSQL client library, and gosu
@@ -48,9 +48,10 @@ ENV CAMOUFOX_CACHE_DIR=/app/.camoufox
 RUN uv run python -m camoufox fetch && \
     chown -R appuser:appuser /app/.cache/camoufox && \
     chmod -R 755 /app/.cache/camoufox && \
-    find /app/.venv/lib/python3.13/site-packages/camoufox/ -type d -exec chmod 755 {} \; && \
-    find /app/.venv/lib/python3.13/site-packages/camoufox/ -type f -exec chmod 644 {} \; && \
-    rm -rf /app/.venv/lib/python3.13/site-packages/camoufox/__pycache__
+    CAMOUFOX_PACKAGE="$(uv run python -c 'import camoufox; from pathlib import Path; print(Path(camoufox.__file__).parent)')" && \
+    find "$CAMOUFOX_PACKAGE" -type d -exec chmod 755 {} \; && \
+    find "$CAMOUFOX_PACKAGE" -type f -exec chmod 644 {} \; && \
+    rm -rf "$CAMOUFOX_PACKAGE/__pycache__"
 
 # Verify ffmpeg is available
 RUN ffmpeg -version
