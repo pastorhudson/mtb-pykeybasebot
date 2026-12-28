@@ -17,7 +17,7 @@ Input files:
 
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Dict, List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 
 from dataclasses_json import DataClassJsonMixin, config
 from typing_extensions import Literal
@@ -1931,7 +1931,9 @@ class ConvSummary(DataClassJsonMixin):
 
 @dataclass
 class SendRes(DataClassJsonMixin):
-    message: str = field(metadata=config(field_name="message"))
+    message: Union[str, List[Dict[str, Any]]] = field(
+        metadata=config(field_name="message")
+    )
     message_id: Optional[MessageID] = field(
         default=None, metadata=config(field_name="id")
     )
@@ -3615,14 +3617,14 @@ class Asset(DataClassJsonMixin):
 
 @dataclass
 class EmojiRemoteSource__MESSAGE(DataClassJsonMixin):
-    typ: Literal[EmojiRemoteSourceTypStrings.MESSAGE]
-    MESSAGE: Optional[EmojiMessage]
+    typ: Literal[0]
+    message: Optional[EmojiMessage]
 
 
 @dataclass
 class EmojiRemoteSource__STOCKALIAS(DataClassJsonMixin):
-    typ: Literal[EmojiRemoteSourceTypStrings.STOCKALIAS]
-    STOCKALIAS: Optional[EmojiStockAlias]
+    typ: Literal[1]
+    stockalias: Optional[EmojiStockAlias]
 
 
 EmojiRemoteSource = Union[EmojiRemoteSource__MESSAGE, EmojiRemoteSource__STOCKALIAS]
@@ -4663,23 +4665,31 @@ class GetBotInfoRes(DataClassJsonMixin):
 
 @dataclass
 class Unfurl__GENERIC(DataClassJsonMixin):
-    unfurlType: Literal[UnfurlTypeStrings.GENERIC]
-    GENERIC: Optional[UnfurlGeneric]
+    unfurlType: Literal[0]
+    generic: Optional[UnfurlGeneric]
 
 
 @dataclass
 class Unfurl__YOUTUBE(DataClassJsonMixin):
-    unfurlType: Literal[UnfurlTypeStrings.YOUTUBE]
-    YOUTUBE: Optional[UnfurlYoutube]
+    unfurlType: Literal[1]
+    youtube: Optional[UnfurlYoutube]
 
 
 @dataclass
 class Unfurl__GIPHY(DataClassJsonMixin):
-    unfurlType: Literal[UnfurlTypeStrings.GIPHY]
-    GIPHY: Optional[UnfurlGiphy]
+    unfurlType: Literal[2]
+    giphy: Optional[UnfurlGiphy]
 
 
-Unfurl = Union[Unfurl__GENERIC, Unfurl__YOUTUBE, Unfurl__GIPHY]
+@dataclass
+class Unfurl__MAPS(DataClassJsonMixin):
+    unfurlType: Literal[3]
+    maps: Optional[UnfurlMapsRaw]
+
+
+Unfurl = Union[
+    Unfurl__GENERIC, Unfurl__YOUTUBE, Unfurl__GIPHY, Unfurl__MAPS
+]
 
 
 @dataclass

@@ -597,6 +597,44 @@ new_tools = [
     }
 ]
 
+MCP_TOOLS = [
+    {
+        "type": "mcp",
+        "server_label": "deepwiki",
+        "server_description": "Read public GitHub repository docs and wikis.",
+        "server_url": "https://mcp.deepwiki.com/mcp",
+        "allowed_tools": ["ask_question", "read_wiki_structure"],
+        "require_approval": {
+            "never": {
+                "tool_names": ["ask_question", "read_wiki_structure"]
+            }
+        },
+    },
+    {
+        "type": "mcp",
+        "server_label": "fantasy",
+        "server_description": "Fantasy sports tools for Marvn.",
+        "server_url": "https://fantasy.marvn.app/mcp",
+        "require_approval": "never",
+    },
+]
+
+
+def build_response_tools():
+    """Combine local function tools with remote MCP tools."""
+    tools = [*new_tools]
+    for tool in MCP_TOOLS:
+        configured_tool = dict(tool)
+        if configured_tool.get("server_label") == "fantasy":
+            fantasy_token = os.environ.get("FANTASY_MCP_TOKEN")
+            if fantasy_token:
+                configured_tool["authorization"] = fantasy_token
+            else:
+                logging.warning("FANTASY_MCP_TOKEN is not set; fantasy MCP requests may fail authentication.")
+        tools.append(configured_tool)
+    return tools
+
+
 # Initialize conversation tracker
 conversation_tracker = ConversationTracker(
     storage_dir="./storage/conversation_history",
@@ -656,7 +694,7 @@ async def get_ai_response(user_input: str, team_name, image_path=None, bot=None,
             response = await client.responses.create(
                 model="gpt-5.4",  # Or appropriate model supporting responses API features
                 input=current_api_input,
-                tools=new_tools,
+                tools=build_response_tools(),
                 tool_choice="auto",
                 instructions=seed,
                 store=True,  # Store response to potentially use previous_response_id later
@@ -721,8 +759,39 @@ async def get_ai_response(user_input: str, team_name, image_path=None, bot=None,
                     # If needed, process results here (e.g., add to context explicitly?)
                     # For now, assume the model uses them internally.
 
+                elif item_type == "mcp_list_tools":
+                    server_label = getattr(item, "server_label", "unknown")
+                    error = getattr(item, "error", None)
+                    if error:
+                        logging.warning(f"MCP server '{server_label}' tool listing failed: {error}")
+                    else:
+                        logging.info(f"MCP server '{server_label}' tools listed.")
+
+                elif item_type == "mcp_call":
+                    server_label = getattr(item, "server_label", "unknown")
+                    tool_name = getattr(item, "name", "unknown")
+                    status = getattr(item, "status", "unknown")
+                    error = getattr(item, "error", None)
+                    if error:
+                        logging.warning(f"MCP call {server_label}.{tool_name} failed: {error}")
+                    else:
+                        logging.info(f"MCP call {server_label}.{tool_name} status: {status}")
+
+                elif item_type == "mcp_approval_request":
+                    server_label = getattr(item, "server_label", "unknown")
+                    tool_name = getattr(item, "name", "unknown")
+                    logging.warning(f"MCP approval requested for {server_label}.{tool_name}, but chat approval flow is not implemented.")
+                    return {
+                        "type": "error",
+                        "content": (
+                            f"⚠️ MCP tool {server_label}.{tool_name} requires approval, "
+                            "but Marvn does not have an approval flow for MCP tools yet."
+                        )
+                    }
+
                 # Ignore other types like reasoning, etc. for now
-                elif item_type not in ["message", "function_call", "web_search_call", "web_search_results"]:
+                elif item_type not in ["message", "function_call", "web_search_call", "web_search_results",
+                                       "mcp_list_tools", "mcp_call", "mcp_approval_request"]:
                     logging.debug(f"Ignoring output item type: {item_type}")
 
             # --- Decide Next Step ---

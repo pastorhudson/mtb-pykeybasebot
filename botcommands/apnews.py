@@ -6,6 +6,7 @@ def get_top_ap_news(rss_url="https://news.google.com/rss/search?q=when:24h+allin
     msg = ""
     try:
         response = requests.get(rss_url)
+        print(response.content)
         root = ET.fromstring(response.content)
 
         for num, item in enumerate(root.findall('.//item')[:num_articles]):
@@ -20,4 +21,4 @@ def get_top_ap_news(rss_url="https://news.google.com/rss/search?q=when:24h+allin
 
 
 if __name__ == '__main__':
-    print(get_top_ap_news(num_articles=10))
+    print(get_top_ap_news(rss_url="http://associated-press.s3-website-us-east-1.amazonaws.com/us-news.xml",num_articles=10))

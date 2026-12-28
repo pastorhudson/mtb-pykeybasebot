@@ -6,8 +6,8 @@ from dotenv import load_dotenv
 import re
 from bs4 import BeautifulSoup
 # from newspaper import Article
-from openai import OpenAI
-from botcommands.natural_chat import get_convo
+from openai import AsyncOpenAI
+from botcommands.natural_chat import get_convo, get_original_message, get_original_message_body
 from botcommands.youtube_dlp import get_meta
 import os
 from camoufox.async_api import AsyncCamoufox
@@ -20,6 +20,11 @@ load_dotenv('../secret.env')
 
 class YoutubeError(Exception):
     pass
+
+
+def get_first_url(text):
+    match = re.search(r'(https?://[^\s]+)', text or "")
+    return match.group(1) if match else None
 
 
 async def fetch_article_content(url):
@@ -41,13 +46,14 @@ async def tldr_react(event, bot, tldr_length):
         conversation_id = event.msg.conv_id
 
         msg = await bot.chat.get(event.msg.conv_id, event.msg.content.reaction.message_id)
-        try:
-            original_body = msg.message[0]['msg']['content']['text']['body']
-        except KeyError:
-            original_body = msg.message[0]['msg']['content']['attachment']['object']['title']
-        original_sender = msg.message[0]['msg']['sender']['username']
-        original_msg_id = msg.message[0]['msg']['id']
-        reactions = msg.message[0]['msg']['reactions']
+        original_message = get_original_message(msg)
+        original_body = get_original_message_body(msg)
+        if original_message is None or original_body is None:
+            return
+        original_msg_id = original_message.get('id')
+        if original_msg_id is None:
+            return
+        reactions = original_message.get('reactions') or {}
         reaction_list = []
         for key, value in reactions.items():
             for k, v in value.items():
@@ -65,9 +71,9 @@ async def tldr_react(event, bot, tldr_length):
             return
 
         else:
-            urls = re.findall(r'(https?://[^\s]+)', original_body)
-            if urls:
-                tldr_payload = await get_gpt_summary(urls[0])
+            url = get_first_url(original_body)
+            if url:
+                tldr_payload = await get_gpt_summary(url)
 
                 await bot.chat.react(conversation_id, original_msg_id, ":notebook:")
                 try:
@@ -94,6 +100,9 @@ async def get_gpt_summary(url):
         "I hope this makes you happy because I'm not.",
         "Now I'm stuck remembering this useless article forever. I hope it was worth it."
     ]
+
+    if not url:
+        return "Couldn't extract article content."
 
     system_prompt = "You are a helpful assistant that summarizes content concisely."
 
@@ -127,18 +136,20 @@ async def get_gpt_summary(url):
     # truncate
     article_text = article_text[:12000]
 
-    client = OpenAI(api_key=os.getenv("OPENAI_API_KEY"))
-
-    response = client.responses.create(
-        model="gpt-5",
-        input=[
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": get_convo()},
-            {"role": "user", "content": f"Summarize this {content_type}: {article_text}"}
-        ]
-    )
-
-    summary = response.output_text
+    try:
+        client = AsyncOpenAI(api_key=os.getenv("OPENAI_API_KEY"))
+        response = await client.responses.create(
+            model=os.getenv("OPENAI_TLDR_MODEL") or "gpt-6.2-sol",
+            input=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": get_convo()},
+                {"role": "user", "content": f"Summarize this {content_type}: {article_text}"}
+            ]
+        )
+        summary = response.output_text
+    except Exception as e:
+        logging.error(f"Error generating summary: {e}")
+        return "Error processing content."
 
     return "\n".join([
         f"Here's my tl;dr.\n{random.choice(observations)}",

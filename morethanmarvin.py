@@ -11,13 +11,19 @@ from botcommands.apnews import get_top_ap_news
 from botcommands.coinbase import get_spot_price
 from botcommands.discordia import get_discordia_text
 from botcommands.morse import get_morse_code
-from botcommands.natural_chat import get_chat, get_marvn_reaction, get_chat_with_image
+from botcommands.natural_chat import (
+    get_chat,
+    get_marvn_reaction,
+    get_chat_with_image,
+    get_original_message,
+    get_original_message_body,
+)
 from botcommands.jokes import get_joke
 from botcommands.news import get_top_hacker_news
 from botcommands.since import set_since, get_since, reset_since, reset_sign
 # from botcommands.poll_results import get_poll_result
 from botcommands.local_polls import get_local_poll
-from botcommands.tldr import tldr_react, get_gpt_summary
+from botcommands.tldr import tldr_react, get_gpt_summary, get_first_url
 import re
 import random
 import pykeybasebot.types.chat1 as chat1
@@ -270,7 +276,9 @@ async def handler(bot, event):
                 event.msg.content.text.reply_to):
             logging.info(f"I've identified a replyto")
             original_msg_info = await bot.chat.get(event.msg.conv_id, event.msg.content.text.reply_to)
-            original_msg = original_msg_info.message[0]['msg']
+            original_msg = get_original_message(original_msg_info)
+            if original_msg is None:
+                return
             original_sender = original_msg.get('sender', {}).get('username', 'unknown')
             if original_sender == 'marvn':
                 await sync(event=event, bot=bot)
@@ -293,8 +301,8 @@ async def handler(bot, event):
     # logging.info(event.msg.content)
 
     if event.msg.content.type_name == 'reaction':
-        if event.msg.content.reaction.body == ":white_check_mark:" or ':no_entry_sign:':
-            if event.msg.sender.username != 'marvn' or event.msg.sender.username != 'morethanmarvin':
+        if event.msg.content.reaction.body in (":white_check_mark:", ":no_entry_sign:"):
+            if event.msg.sender.username not in ('marvn', 'morethanmarvin'):
 
                 try:
                     team_name = event.msg.channel.name
@@ -320,20 +328,18 @@ async def handler(bot, event):
 
     if event.msg.content.type_name == 'reaction':
         if event.msg.content.reaction.body == ":marvin:":
-            if event.msg.sender.username != 'marvn' or event.msg.sender.username != 'morethanmarvin':
+            if event.msg.sender.username not in ('marvn', 'morethanmarvin'):
 
                 msg = await bot.chat.get(event.msg.conv_id, event.msg.content.reaction.message_id)
-                """Handle text on attachments"""
-                try:
-                    original_body = msg.message[0]['msg']['content']['text']['body']
-                except KeyError:
-                    original_body = msg.message[0]['msg']['content']['attachment']['object']['title']
+                original_body = get_original_message_body(msg)
+                if not original_body:
+                    return
 
                 try:
                     username = event.msg.sender.username
                     conversation_id = event.msg.conv_id
 
-                    msg = get_marvn_reaction(username, event.msg.content.text.body)
+                    msg = await get_marvn_reaction(username, original_body)
                     await bot.chat.send(conversation_id, msg)
 
                 except ValueError as e:
@@ -348,12 +354,14 @@ async def handler(bot, event):
                 conversation_id = event.msg.conv_id
 
                 msg = await bot.chat.get(event.msg.conv_id, event.msg.content.reaction.message_id)
-                try:
-                    original_body = msg.message[0]['msg']['content']['text']['body']
-                except KeyError:
-                    original_body = msg.message[0]['msg']['content']['attachment']['object']['title']
-                original_msg_id = msg.message[0]['msg']['id']
-                reactions = msg.message[0]['msg']['reactions']
+                original_message = get_original_message(msg)
+                original_body = get_original_message_body(msg)
+                if original_message is None or not original_body:
+                    return
+                original_msg_id = original_message.get('id')
+                if original_msg_id is None:
+                    return
+                reactions = original_message.get('reactions') or {}
                 reaction_list = []
                 for key, value in reactions.items():
                     for k, v in value.items():
@@ -371,6 +379,8 @@ async def handler(bot, event):
 
                 else:
                     urls = re.findall(r'(https?://[^\s]+)', original_body)
+                    if not urls:
+                        return
                     await bot.chat.react(conversation_id, original_msg_id, ":tv:")
                     ytv_payload = await get_mp4(urls[0])
                     if ytv_payload['file']:
@@ -390,13 +400,14 @@ async def handler(bot, event):
                 conversation_id = event.msg.conv_id
 
                 msg = await bot.chat.get(event.msg.conv_id, event.msg.content.reaction.message_id)
-                """Handle text on attachments"""
-                try:
-                    original_body = msg.message[0]['msg']['content']['text']['body']
-                except KeyError:
-                    original_body = msg.message[0]['msg']['content']['attachment']['object']['title']
-                original_msg_id = msg.message[0]['msg']['id']
-                reactions = msg.message[0]['msg']['reactions']
+                original_message = get_original_message(msg)
+                original_body = get_original_message_body(msg)
+                if original_message is None or not original_body:
+                    return
+                original_msg_id = original_message.get('id')
+                if original_msg_id is None:
+                    return
+                reactions = original_message.get('reactions') or {}
                 reaction_list = []
                 for key, value in reactions.items():
                     for k, v in value.items():
@@ -415,6 +426,8 @@ async def handler(bot, event):
 
                 else:
                     urls = re.findall(r'(https?://[^\s]+)', original_body)
+                    if not urls:
+                        return
                     await bot.chat.react(conversation_id, original_msg_id, ":headphones:")
                     ytv_payload = get_mp3(urls[0])
                     if ytv_payload['file']:
@@ -435,12 +448,14 @@ async def handler(bot, event):
 
                 msg = await bot.chat.get(event.msg.conv_id, event.msg.content.reaction.message_id)
 
-                try:
-                    original_body = msg.message[0]['msg']['content']['text']['body']
-                except KeyError:
-                    original_body = msg.message[0]['msg']['content']['attachment']['object']['title']
-                original_msg_id = msg.message[0]['msg']['id']
-                reactions = msg.message[0]['msg']['reactions']
+                original_message = get_original_message(msg)
+                original_body = get_original_message_body(msg)
+                if original_message is None or not original_body:
+                    return
+                original_msg_id = original_message.get('id')
+                if original_msg_id is None:
+                    return
+                reactions = original_message.get('reactions') or {}
                 reaction_list = []
                 for key, value in reactions.items():
                     for k, v in value.items():
@@ -459,6 +474,8 @@ async def handler(bot, event):
                 else:
 
                     urls = re.findall(r'(https?://[^\s]+)', original_body)
+                    if not urls:
+                        return
                     await bot.chat.react(conversation_id, original_msg_id, ":camera:")
                     try:
                         screenshot_payload = await get_screenshot(urls[0])
@@ -493,9 +510,12 @@ async def handler(bot, event):
             await bot.chat.react(conversation_id, event.msg.id, ":marvin:")
 
             msg = await bot.chat.get(event.msg.conv_id, event.msg.content.reaction.message_id)
-            original_body = msg.message[0]['msg']['content']['text']['body']
-            url = re.findall(r'(https?://[^\s]+)', original_body)
+            original_body = get_original_message_body(msg)
+            if not original_body:
+                return
             yt_urls = re.findall(r'(https?://[^\s]+)', original_body)
+            if not yt_urls:
+                return
             conversation_id = event.msg.conv_id
 
             if 'youtube' in yt_urls[0] or 'youtu.be' in yt_urls[0]:
@@ -520,8 +540,6 @@ async def handler(bot, event):
                     await bot.chat.react(conversation_id, event.msg.id, ":no_entry_sign:")
 
 
-    if event.msg.content.type_name != chat1.MessageTypeStrings.TEXT.value:
-        return
     if event.msg.content.type_name != chat1.MessageTypeStrings.TEXT.value:
         return
 
@@ -1053,12 +1071,15 @@ async def handler(bot, event):
         await sync(event=event, bot=bot)
 
     if str(event.msg.content.text.body).startswith('!tldr'):
-        urls = re.findall(r'(https?://[^\s]+)', event.msg.content.text.body)
+        url = get_first_url(event.msg.content.text.body)
         conversation_id = event.msg.conv_id
         msg_id = event.msg.id
+        if not url:
+            await bot.chat.react(conversation_id, msg_id, ":no_entry:")
+            return
 
         await bot.chat.react(conversation_id, msg_id, ":marvin:")
-        asyncio.create_task(_do_tldr(bot, conversation_id, msg_id, urls[0], event))
+        asyncio.create_task(_do_tldr(bot, conversation_id, msg_id, url, event))
 
 
 
