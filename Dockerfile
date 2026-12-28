@@ -42,16 +42,8 @@ COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv && \
     uv sync --frozen
 
-#Install Camoufox
-ENV CAMOUFOX_CACHE_DIR=/app/.camoufox
-
-RUN uv run python -m camoufox fetch && \
-    chown -R appuser:appuser /app/.cache/camoufox && \
-    chmod -R 755 /app/.cache/camoufox && \
-    CAMOUFOX_PACKAGE="$(uv run python -c 'import camoufox; from pathlib import Path; print(Path(camoufox.__file__).parent)')" && \
-    find "$CAMOUFOX_PACKAGE" -type d -exec chmod 755 {} \; && \
-    find "$CAMOUFOX_PACKAGE" -type f -exec chmod 644 {} \; && \
-    rm -rf "$CAMOUFOX_PACKAGE/__pycache__"
+# Install Camoucat as the runtime user so its default cache is available at runtime
+RUN gosu appuser /app/.venv/bin/python -m camoucat fetch
 
 # Verify ffmpeg is available
 RUN ffmpeg -version
