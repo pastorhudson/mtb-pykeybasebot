@@ -10,7 +10,7 @@ from openai import AsyncOpenAI
 from botcommands.natural_chat import get_convo, get_original_message, get_original_message_body
 from botcommands.youtube_dlp import get_meta
 import os
-from camoufox.async_api import AsyncCamoufox
+from camoufox import AsyncCamoufox
 
 import random
 import time
