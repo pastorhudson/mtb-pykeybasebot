@@ -28,9 +28,7 @@ RUN mkdir -p /usr/local/bin && \
 ENV PATH="/usr/local/bin:${PATH}"
 
 # Create a non-root user to run the app
-RUN useradd -m -u 1000 appuser && \
-    mkdir -p /app && \
-    chown -R appuser:appuser /app
+RUN useradd -m -d /app -u 1000 appuser
 
 ENV HOME=/app
 WORKDIR /app
@@ -42,8 +40,9 @@ COPY pyproject.toml uv.lock ./
 RUN pip install --no-cache-dir uv && \
     uv sync --frozen
 
-# Install Camoucat as the runtime user so its default cache is available at runtime
-RUN gosu appuser /app/.venv/bin/python -m camoucat fetch
+# Install Camoucat and its fpgen model as the virtualenv owner
+RUN /app/.venv/bin/python -m camoucat fetch && \
+    chown -R appuser:appuser /app/.cache/camoucat
 
 # Verify ffmpeg is available
 RUN ffmpeg -version
