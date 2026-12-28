@@ -1,3 +1,3 @@
-web: /app/.venv/bin/gunicorn --bind "0.0.0.0:${PORT:-5000}" webhook_bot:app
+web: bash /app/web-task.sh
 bot: /app/.venv/bin/python morethanmarvin.py
 release: bash /app/release-task.sh
