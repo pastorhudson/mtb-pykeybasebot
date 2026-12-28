@@ -128,3 +128,7 @@ poetry publish -r testpypi
 # Upload to real PyPi
 poetry publish
 ```
+
+### Deployment release notifications
+
+The `release` process sends a "New Marvn Released" message to Keybase when `MARVN_RELEASE_TOKEN` is configured. Set it in the deployment environment, for example with `dokku config:set marvn MARVN_RELEASE_TOKEN='your-token'`. If the variable is unset, the notification is skipped; HTTP or network failures are logged without blocking deployment.
