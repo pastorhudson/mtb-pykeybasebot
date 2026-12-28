@@ -1,5 +1,6 @@
 .DS_Store
 .idea
+storage/
 dist/
 __pycache__/
 .mypy_cache/
